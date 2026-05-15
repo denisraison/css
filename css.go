@@ -449,12 +449,110 @@ func (c *compiler) pseudoClassSelector(s *pseudoClassSelector) func(*html.Node) 
 		return c.nthLastOfType(s)
 	case "nth-of-type(":
 		return c.nthOfType(s)
+	case "not(":
+		return c.not(s)
+	case "is(", "where(":
+		return c.is(s)
+	case "has(":
+		return c.has(s)
 	default:
 		c.errorf(s.pos, "unsupported pseudo-class selector: %s", s.function)
 		return nil
 	}
 
 	return nil
+}
+
+// compileInnerList parses and compiles the <selector-list> inside a functional
+// pseudo-class (:not(), :is(), :where(), :has()).
+func (c *compiler) compileInnerList(s *pseudoClassSelector) []*selector {
+	p := newParserFromTokens(s.args)
+	list, err := p.parse()
+	if err != nil {
+		c.errorf(s.pos, "parsing %s argument: %v", s.function, err)
+		return nil
+	}
+	var sels []*selector
+	for i := range list {
+		m := c.compile(&list[i])
+		if m != nil {
+			sels = append(sels, m)
+		}
+	}
+	return sels
+}
+
+// rootOf walks ancestors to return the topmost node reachable from n.
+func rootOf(n *html.Node) *html.Node {
+	for n.Parent != nil {
+		n = n.Parent
+	}
+	return n
+}
+
+// matchesAny reports whether n is selected by any selector in sels when
+// evaluated from the document root. This handles selectors that contain
+// combinators inside functional pseudo-classes.
+func matchesAny(sels []*selector, n *html.Node) bool {
+	root := rootOf(n)
+	for _, s := range sels {
+		for _, m := range s.find(root) {
+			if m == n {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// https://developer.mozilla.org/en-US/docs/Web/CSS/:not
+func (c *compiler) not(s *pseudoClassSelector) func(n *html.Node) bool {
+	sels := c.compileInnerList(s)
+	if sels == nil {
+		return nil
+	}
+	return func(n *html.Node) bool {
+		return !matchesAny(sels, n)
+	}
+}
+
+// https://developer.mozilla.org/en-US/docs/Web/CSS/:is
+// https://developer.mozilla.org/en-US/docs/Web/CSS/:where
+//
+// :is() and :where() differ only in specificity, which this package does not
+// track, so they share an implementation.
+func (c *compiler) is(s *pseudoClassSelector) func(n *html.Node) bool {
+	sels := c.compileInnerList(s)
+	if sels == nil {
+		return nil
+	}
+	return func(n *html.Node) bool {
+		return matchesAny(sels, n)
+	}
+}
+
+// https://developer.mozilla.org/en-US/docs/Web/CSS/:has
+//
+// Matches an element if any descendant matches the inner selector list.
+// Relative combinator prefixes (>, +, ~) are not yet supported.
+func (c *compiler) has(s *pseudoClassSelector) func(n *html.Node) bool {
+	sels := c.compileInnerList(s)
+	if sels == nil {
+		return nil
+	}
+	return func(n *html.Node) bool {
+		for _, s := range sels {
+			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				if c.Type != html.ElementNode {
+					continue
+				}
+				if len(s.find(c)) > 0 {
+					return true
+				}
+			}
+		}
+		return false
+	}
 }
 
 // https://developer.mozilla.org/en-US/docs/Web/CSS/:nth-child

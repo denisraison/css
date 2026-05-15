@@ -750,6 +750,44 @@ var selectorTests = []selectorTest{
 		},
 	},
 	{
+		"div:not(.foo)",
+		`<div class="foo"></div><div class="bar"></div><div></div>`,
+		[]string{`<div class="bar"></div>`, `<div></div>`},
+	},
+	{
+		"input:not([disabled])",
+		`<input disabled><input><input disabled>`,
+		[]string{`<input/>`},
+	},
+	{
+		"div:not(.foo, .bar)",
+		`<div class="foo"></div><div class="bar"></div><div class="baz"></div>`,
+		[]string{`<div class="baz"></div>`},
+	},
+	{
+		"li:is(.a, .b)",
+		`<ul><li class="a">1</li><li class="b">2</li><li class="c">3</li></ul>`,
+		[]string{`<li class="a">1</li>`, `<li class="b">2</li>`},
+	},
+	{
+		"li:where(.a, .b)",
+		`<ul><li class="a">1</li><li class="b">2</li><li class="c">3</li></ul>`,
+		[]string{`<li class="a">1</li>`, `<li class="b">2</li>`},
+	},
+	{
+		"div:has(p)",
+		`<div><p></p></div><div><span></span></div><div><section><p></p></section></div>`,
+		[]string{
+			`<div><p></p></div>`,
+			`<div><section><p></p></section></div>`,
+		},
+	},
+	{
+		"div:has(.x)",
+		`<div><span class="x"></span></div><div></div>`,
+		[]string{`<div><span class="x"></span></div>`},
+	},
+	{
 		"ul :nth-last-of-type(3n+2)",
 		`
 			<ul>
